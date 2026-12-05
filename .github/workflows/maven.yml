@@ -1,0 +1,24 @@
+name: Build AureliaCoinflip
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AureliaCoinflip-v2-source
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AureliaCoinflip-jar
+          path: AureliaCoinflip-v2-source/target/AureliaCoinflip-*.jar
