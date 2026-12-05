@@ -5,13 +5,15 @@ api-version: '1.21'
 folia-supported: true
 depend: [Vault]
 author: Aurelia Network
-description: Vault destekli bahisli yazi-tura oyunu.
+description: Aurelia oyuncular arasi bahis sistemi.
+
 commands:
   cf:
-    description: Aurelia yazi-tura menusunu acar.
-    usage: /<command> [miktar|hak|yardim]
+    description: Aurelia bahis menüsünü açar.
+    usage: /<command> [miktar]
     aliases: [coinflip]
+
 permissions:
   aureliacoinflip.admin:
-    description: AureliaCoinflip yonetim izni.
+    description: AureliaCoinflip yönetim izni.
     default: op
