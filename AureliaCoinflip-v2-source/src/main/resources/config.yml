@@ -1,0 +1,27 @@
+# AureliaCoinflip ayarları
+# Mesajlar ve menü yazıları messages.yml dosyasındadır.
+# Değişiklikten sonra oyunda /cf reload çalıştırın.
+
+settings:
+  sounds: true
+  # Günlük oyun hakkı bu saat dilimine göre gece yarısı sıfırlanır.
+  timezone: "Europe/Istanbul"
+
+game:
+  # Doğru bilme şansı (yüzde). 50 = gerçek yazı-tura gibi eşit şans.
+  win-chance: 50.0
+  # Doğru bilince bahsin kaç katı ödenir. 2.0 = x2 (100 yatırıp bilirsen 200 alırsın).
+  # Bilemezse yatırılan paranın tamamı gider.
+  payout-multiplier: 2.0
+  # En az ve en çok bahis
+  min-bet: 250000
+  max-bet: 10000000
+  # Paranın yanına yazılacak ek (örnek: " ₺"). Boş bırakabilirsin.
+  currency-suffix: ""
+  # Menüdeki hazır bahis butonları (en fazla 5, min ile max arasında olmalı).
+  # Oyuncular /cf <miktar> ile de yazabilir (örnek: /cf 750k, /cf 2m).
+  presets: [250000, 500000, 1000000, 5000000, 10000000]
+
+limits:
+  # Oyuncu başına günlük oyun hakkı
+  daily-plays: 5

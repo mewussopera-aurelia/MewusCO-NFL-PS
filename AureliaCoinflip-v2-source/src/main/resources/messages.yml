@@ -1,0 +1,44 @@
+# AureliaCoinflip mesajları ve menü yazıları
+# Renkler: &#RRGGBB (hex) ve &7 gibi klasik kodlar. Menü satırlarını \n ile bölebilirsiniz.
+# %yer% şeklindeki kısımları eklenti doldurur. Değişiklikten sonra /cf reload çalıştırın.
+
+prefix: "&#A970FFᴀᴜʀᴇʟɪᴀ &7»"
+
+menu:
+  title: "&#A970FFᴀᴜʀᴇʟɪᴀ &#FFFFFFᴄᴏɪɴꜰʟɪᴘ"
+  info-name: "&#A970FF&lᴀᴜʀᴇʟɪᴀ ᴄᴏɪɴꜰʟɪᴘ"
+  info-lore: "&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%\n&#FFFFFFᴅᴏɢʀᴜ ʙɪʟɪʀꜱᴇɴ: &#55FF55%payout% &7(x%multiplier%)\n&#FFFFFFʙɪʟᴇᴍᴇᴢꜱᴇɴ: &#FF5555ʙᴀʜɪꜱ ᴛᴀᴍᴀᴍᴇɴ ɢɪᴅᴇʀ\n&7ʙᴀʜɪꜱ ᴀʀᴀʟɪɢɪ: %min% - %max%\n&#FFFFFFɢᴜɴʟᴜᴋ ʜᴀᴋᴋɪɴ: &#A970FF%remaining%&7/%limit%\n&7ʙᴀꜱᴋᴀ ᴍɪᴋᴛᴀʀ ɪᴄɪɴ: /cf <miktar>"
+  yazi-name: "&#FFD700&lʏᴀᴢɪ"
+  yazi-lore: "&7ʏᴀᴢɪ ꜱᴇᴄ ᴠᴇ ꜱᴀɴꜱɪɴɪ ᴅᴇɴᴇ.\n&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%"
+  tura-name: "&#C0C0C0&lᴛᴜʀᴀ"
+  tura-lore: "&7ᴛᴜʀᴀ ꜱᴇᴄ ᴠᴇ ꜱᴀɴꜱɪɴɪ ᴅᴇɴᴇ.\n&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%"
+  bet-name: "&#A970FFʙᴀʜɪꜱ: &#FFFFFF%amount%"
+  bet-lore: "&7ʙᴀʜꜱɪ ʙᴜ ᴍɪᴋᴛᴀʀᴀ ᴀʏᴀʀʟᴀʀ."
+  bet-selected-lore: "&#55FF55ꜱᴇᴄɪʟɪ ʙᴀʜɪꜱ"
+
+labels:
+  yazi: "ʏᴀᴢɪ"
+  tura: "ᴛᴜʀᴀ"
+
+messages:
+  selected: "&#FFFFFFꜱᴇᴄɪᴍɪɴ: &#A970FF%choice%"
+  result: "&#FFFFFFꜱᴏɴᴜᴄ: &#A970FF%result%"
+  win: "&#55FF55ᴛᴇʙʀɪᴋʟᴇʀ! ᴅᴏɢʀᴜ ʙɪʟᴅɪɴ, ʙᴀʜꜱɪɴ x%multiplier% ᴏʟᴅᴜ."
+  lose: "&#FF5555ʏᴀɴʟɪꜱ ʙɪʟᴅɪɴ, ʙᴀʜꜱɪɴ ɢɪᴛᴛɪ."
+  won-amount: "&#55FF55+%profit% ᴋᴀᴢᴀɴᴅɪɴ. &7(ᴛᴏᴘʟᴀᴍ ᴏᴅᴇᴍᴇ: %payout%)"
+  lost-amount: "&#FF5555-%bet% ᴋᴀʏʙᴇᴛᴛɪɴ."
+  bet-set: "&#FFFFFFʙᴀʜꜱɪɴ: &#A970FF%bet%"
+  bet-limits: "&#FF5555ʙᴀʜɪꜱ %min% ɪʟᴇ %max% ᴀʀᴀꜱɪɴᴅᴀ ᴏʟᴍᴀʟɪ."
+  bet-invalid: "&#FF5555ɢᴇᴄᴇʀꜱɪᴢ ᴍɪᴋᴛᴀʀ. ᴋᴜʟʟᴀɴɪᴍ: /cf <miktar>"
+  no-money: "&#FF5555ʏᴇᴛᴇʀʟɪ ᴘᴀʀᴀɴ ʏᴏᴋ. ɢᴇʀᴇᴋᴇɴ: %bet%"
+  no-economy: "&#FF5555ᴇᴋᴏɴᴏᴍɪ ꜱɪꜱᴛᴇᴍɪ ʙᴜʟᴜɴᴀᴍᴀᴅɪ. ʏᴇᴛᴋɪʟɪʏᴇ ʜᴀʙᴇʀ ᴠᴇʀ."
+  withdraw-failed: "&#FF5555ᴘᴀʀᴀ ᴄᴇᴋɪʟᴇᴍᴇᴅɪ. ᴛᴇᴋʀᴀʀ ᴅᴇɴᴇ."
+  daily-limit: "&#FF5555ɢᴜɴʟᴜᴋ %limit% ᴏʏᴜɴ ʜᴀᴋᴋɪɴɪ ᴅᴏʟᴅᴜʀᴅᴜɴ. ʏᴀʀɪɴ ᴛᴇᴋʀᴀʀ ᴅᴇɴᴇʏᴇʙɪʟɪʀꜱɪɴ."
+  remaining: "&#FFFFFFᴋᴀʟᴀɴ ɢᴜɴʟᴜᴋ ᴏʏᴜɴ ʜᴀᴋᴋɪɴ: &#A970FF%remaining%&7/%limit%"
+  player-only: "&#FF5555ʙᴜ ᴋᴏᴍᴜᴛ ᴏʏᴜɴᴄᴜʟᴀʀ ᴛᴀʀᴀꜰɪɴᴅᴀɴ ᴋᴜʟʟᴀɴɪʟᴀʙɪʟɪʀ."
+  no-permission: "&#FF5555ʙᴜ ᴋᴏᴍᴜᴛ ɪᴄɪɴ ʏᴇᴛᴋɪɴ ʏᴏᴋ."
+  reloaded: "&#55FF55ᴀʏᴀʀʟᴀʀ ᴠᴇ ᴍᴇꜱᴀᴊʟᴀʀ ʏᴇɴɪᴅᴇɴ ʏᴜᴋʟᴇɴᴅɪ."
+  reset-usage: "&#FF5555ᴋᴜʟʟᴀɴɪᴍ: /cf sifirla <oyuncu>"
+  reset-done: "&#55FF55%player% ᴏʏᴜɴᴄᴜꜱᴜɴᴜɴ ɢᴜɴʟᴜᴋ ᴏʏᴜɴ ʜᴀᴋᴋɪ ꜱɪꜰɪʀʟᴀɴᴅɪ."
+  player-not-found: "&#FF5555%player% ᴀᴅʟɪ ᴏʏᴜɴᴄᴜ ʙᴜʟᴜɴᴀᴍᴀᴅɪ."
+  help: "&#A970FF/cf &7- &#FFFFFFʏᴀᴢɪ-ᴛᴜʀᴀ ᴍᴇɴᴜꜱᴜɴᴜ ᴀᴄᴀʀ.\n&#A970FF/cf <miktar> &7- &#FFFFFFʙᴀʜꜱɪ ᴀʏᴀʀʟᴀʏɪᴘ ᴍᴇɴᴜʏᴜ ᴀᴄᴀʀ (ᴏʀɴᴇᴋ: /cf 750k, /cf 2m).\n&#A970FF/cf hak &7- &#FFFFFFᴋᴀʟᴀɴ ᴏʏᴜɴ ʜᴀᴋᴋɪɴɪ ɢᴏꜱᴛᴇʀɪʀ."
