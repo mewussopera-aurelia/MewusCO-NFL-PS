@@ -1,3 +1,4 @@
+
 package net.aurelia.coinflip;
 
 import net.kyori.adventure.text.Component;
@@ -13,7 +14,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -30,55 +30,63 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor {
 
     private static final LegacyComponentSerializer LEGACY =
             LegacyComponentSerializer.builder().character('&').hexColors().build();
 
-    private static final int MENU_SIZE = 27;
-    private static final int SLOT_INFO = 4;
-    private static final int SLOT_YAZI = 11;
-    private static final int SLOT_TURA = 15;
-    private static final int PRESET_CENTER = 22;
-    private static final int MAX_PRESETS = 5;
+    private static final List<String> CHOICES =
+            List.of("yazi", "tura", "dunya", "ay");
 
-    private final Map<UUID, Integer> plays = new ConcurrentHashMap<>();
-    private final Map<UUID, String> playDates = new ConcurrentHashMap<>();
-    private final Map<UUID, Double> bets = new ConcurrentHashMap<>();
-    private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
+    private static final Map<String, String> OPPONENTS = Map.of(
+            "yazi", "tura",
+            "tura", "yazi",
+            "dunya", "ay",
+            "ay", "dunya"
+    );
+
+    private final Map<UUID, Bet> openBets = new ConcurrentHashMap<>();
+    private final Map<UUID, Double> selectedAmounts = new ConcurrentHashMap<>();
     private final Object saveLock = new Object();
 
-    private YamlConfiguration messages = new YamlConfiguration();
-    private File dataFile;
     private Economy economy;
-    private ZoneId zone = ZoneId.of("Europe/Istanbul");
-    private double minBet = 250_000;
-    private double maxBet = 10_000_000;
-    private double multiplier = 2.0;
-    private double winChance = 50.0;
-    private int dailyLimit = 5;
-    private boolean sounds = true;
-    private List<Double> presets = new ArrayList<>();
+    private YamlConfiguration messages;
+    private File betsFile;
 
-    /** Menu sahibi: tiklamalari bu menuye ait olarak taniyabilmek icin. */
-    public static final class MenuHolder implements InventoryHolder {
+    private boolean sounds;
+
+    private enum MenuType {
+        LIST, CREATE, WHEEL
+    }
+
+    private static class Bet {
+        UUID id;
+        UUID owner;
+        String ownerName;
+        String choice;
+        double amount;
+
+        Bet(UUID id, UUID owner, String ownerName, String choice, double amount) {
+            this.id = id;
+            this.owner = owner;
+            this.ownerName = ownerName;
+            this.choice = choice;
+            this.amount = amount;
+        }
+    }
+
+    public static class MenuHolder implements InventoryHolder {
         Inventory inventory;
+        MenuType type;
+        Map<Integer, UUID> betSlots = new HashMap<>();
+
+        MenuHolder(MenuType type) {
+            this.type = type;
+        }
 
         @Override
         public Inventory getInventory() {
@@ -86,532 +94,924 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
         }
     }
 
-    // ------------------------------------------------------------------ yasam dongusu
-
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        getDataFolder().mkdirs();
-        dataFile = new File(getDataFolder(), "data.yml");
 
-        loadSettings();
-        loadPlayerData();
-
-        PluginCommand cmd = getCommand("cf");
-        if (cmd != null) {
-            cmd.setExecutor(this);
-            cmd.setTabCompleter(this);
+        if (!getDataFolder().exists()) {
+            getDataFolder().mkdirs();
         }
+
+        betsFile = new File(getDataFolder(), "bets.yml");
+
+        loadMessages();
+        loadBets();
+
+        sounds = getConfig().getBoolean("settings.sounds", true);
+
+        PluginCommand command = getCommand("cf");
+        if (command != null) {
+            command.setExecutor(this);
+            command.setTabCompleter(this);
+        }
+
         getServer().getPluginManager().registerEvents(this, this);
 
         if (economy() == null) {
-            getLogger().warning("Vault ekonomi saglayicisi henuz bulunamadi. Bir ekonomi plugini (EssentialsX vb.) kurulu olmali.");
+            getLogger().severe("Vault ekonomi sağlayıcısı bulunamadı!");
         }
-        getLogger().info("AureliaCoinflip etkinlestirildi. Folia destegi acik.");
+
+        getLogger().info("AureliaCoinflip etkinleştirildi.");
     }
 
     @Override
     public void onDisable() {
-        savePlayerData();
+        saveBets();
     }
 
-    // ------------------------------------------------------------------ ayarlar ve mesajlar
-
-    private void loadSettings() {
-        reloadConfig();
-        loadMessages();
-        FileConfiguration c = getConfig();
-
-        try {
-            zone = ZoneId.of(c.getString("settings.timezone", "Europe/Istanbul"));
-        } catch (Exception ex) {
-            zone = ZoneId.of("Europe/Istanbul");
-            getLogger().warning("Gecersiz settings.timezone, Europe/Istanbul kullaniliyor.");
-        }
-        sounds = c.getBoolean("settings.sounds", true);
-
-        winChance = Math.max(0.0, Math.min(100.0, c.getDouble("game.win-chance", 50.0)));
-        multiplier = Math.max(0.0, c.getDouble("game.payout-multiplier", 2.0));
-        minBet = Math.max(0.01, c.getDouble("game.min-bet", 250_000));
-        maxBet = Math.max(minBet, c.getDouble("game.max-bet", 10_000_000));
-        dailyLimit = Math.max(1, c.getInt("limits.daily-plays", 5));
-
-        presets = new ArrayList<>();
-        List<?> rawList = c.getList("game.presets");
-        if (rawList != null) {
-            for (Object o : rawList) {
-                Double v = (o instanceof Number n) ? Double.valueOf(n.doubleValue()) : parseAmount(String.valueOf(o));
-                if (v != null && v >= minBet && v <= maxBet && presets.size() < MAX_PRESETS) {
-                    presets.add(v);
-                }
-            }
-        }
-    }
-
-    private void loadMessages() {
-        File file = new File(getDataFolder(), "messages.yml");
-        if (!file.exists()) {
-            saveResource("messages.yml", false);
-        }
-        messages = YamlConfiguration.loadConfiguration(file);
-        try (InputStream in = getResource("messages.yml")) {
-            if (in != null) {
-                messages.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
-            }
-        } catch (IOException ex) {
-            getLogger().warning("Varsayilan mesajlar okunamadi: " + ex.getMessage());
-        }
-    }
-
-    private String msg(String path) {
-        String s = messages.getString(path);
-        return s == null ? "" : s;
-    }
-
-    private Component comp(String text) {
-        return LEGACY.deserialize(text).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
-    }
-
-    private String fill(String s, String... kv) {
-        for (int i = 0; i + 1 < kv.length; i += 2) {
-            s = s.replace("%" + kv[i] + "%", kv[i + 1]);
-        }
-        return s;
-    }
-
-    private void send(Player p, String key, String... kv) {
-        p.sendMessage(comp(fill(msg("prefix") + " " + msg("messages." + key), kv)));
-    }
-
-    private void sendLines(Player p, String key) {
-        String[] lines = msg("messages." + key).split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String prefix = i == 0 ? msg("prefix") + " " : "";
-            p.sendMessage(comp(prefix + lines[i]));
-        }
-    }
-
-    private String num(double v) {
-        NumberFormat nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR"));
-        nf.setMaximumFractionDigits(2);
-        nf.setMinimumFractionDigits(0);
-        return nf.format(v);
-    }
-
-    private String money(double v) {
-        String suffix = getConfig().getString("game.currency-suffix", "");
-        return num(v) + suffix;
-    }
-
-    private static double round2(double v) {
-        return Math.round(v * 100.0) / 100.0;
-    }
-
-    private double payoutFor(double bet) {
-        return round2(bet * multiplier);
-    }
-
-    // ------------------------------------------------------------------ ekonomi
+    // ------------------------------------------------
+    // ECONOMY
+    // ------------------------------------------------
 
     private Economy economy() {
         if (economy == null) {
-            RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
-            if (rsp != null) {
-                economy = rsp.getProvider();
+            RegisteredServiceProvider<Economy> provider =
+                    getServer().getServicesManager().getRegistration(Economy.class);
+
+            if (provider != null) {
+                economy = provider.getProvider();
             }
         }
         return economy;
     }
 
-    // ------------------------------------------------------------------ gunluk hak verisi (data.yml)
+    // ------------------------------------------------
+    // MESSAGES
+    // ------------------------------------------------
 
-    private void loadPlayerData() {
-        if (dataFile == null || !dataFile.exists()) {
-            return;
+    private void loadMessages() {
+        File file = new File(getDataFolder(), "messages.yml");
+
+        if (!file.exists()) {
+            saveResource("messages.yml", false);
         }
-        YamlConfiguration y = YamlConfiguration.loadConfiguration(dataFile);
-        ConfigurationSection sec = y.getConfigurationSection("players");
-        if (sec == null) {
-            return;
+
+        messages = YamlConfiguration.loadConfiguration(file);
+    }
+
+    private String msg(String path) {
+        String value = messages.getString(path);
+        return value == null ? "" : value;
+    }
+
+    private Component component(String text) {
+        return LEGACY.deserialize(text)
+                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
+    }
+
+    private void send(Player player, String key, String... replacements) {
+        String text = msg("prefix") + " " + msg("messages." + key);
+
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            text = text.replace("%" + replacements[i] + "%", replacements[i + 1]);
         }
-        for (String key : sec.getKeys(false)) {
-            try {
-                UUID id = UUID.fromString(key);
-                plays.put(id, sec.getInt(key + ".plays", 0));
-                playDates.put(id, sec.getString(key + ".date", ""));
-            } catch (IllegalArgumentException ex) {
-                getLogger().warning("Gecersiz oyuncu UUID verisi: " + key);
-            }
+
+        player.sendMessage(component(text));
+    }
+
+    private String money(double amount) {
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR"));
+        format.setMaximumFractionDigits(2);
+
+        return format.format(amount)
+                + getConfig().getString("game.currency-suffix", "");
+    }
+
+    private String choiceName(String choice) {
+        String name = getConfig().getString(
+                "game.choices." + choice + ".name",
+                choice
+        );
+
+        if (name == null) {
+            return choice;
         }
+
+        return name;
     }
 
-    private void savePlayerData() {
-        synchronized (saveLock) {
-            YamlConfiguration y = new YamlConfiguration();
-            for (Map.Entry<UUID, Integer> e : plays.entrySet()) {
-                String base = "players." + e.getKey();
-                y.set(base + ".plays", e.getValue());
-                y.set(base + ".date", playDates.getOrDefault(e.getKey(), ""));
-            }
-            try {
-                y.save(dataFile);
-            } catch (IOException ex) {
-                getLogger().warning("data.yml kaydedilemedi: " + ex.getMessage());
-            }
-        }
+    private Material choiceMaterial(String choice) {
+        String material = getConfig().getString(
+                "game.choices." + choice + ".material",
+                "PAPER"
+        );
+
+        Material result = Material.matchMaterial(material);
+        return result == null ? Material.PAPER : result;
     }
 
-    private String today() {
-        return LocalDate.now(zone).toString();
-    }
-
-    private int used(UUID id) {
-        return today().equals(playDates.get(id)) ? plays.getOrDefault(id, 0) : 0;
-    }
-
-    private int remaining(UUID id) {
-        return Math.max(0, dailyLimit - used(id));
-    }
-
-    private void usePlay(UUID id) {
-        int u = used(id) + 1;
-        plays.put(id, u);
-        playDates.put(id, today());
-        savePlayerData();
-    }
-
-    private void resetPlays(UUID id) {
-        plays.remove(id);
-        playDates.remove(id);
-        savePlayerData();
-    }
-
-    // ------------------------------------------------------------------ bahis
-
-    private double currentBet(Player p) {
-        double b = bets.getOrDefault(p.getUniqueId(), minBet);
-        return Math.max(minBet, Math.min(maxBet, b));
-    }
-
-    private boolean setBet(Player p, double amount) {
-        if (amount < minBet || amount > maxBet) {
-            send(p, "bet-limits", "min", money(minBet), "max", money(maxBet));
-            return false;
-        }
-        bets.put(p.getUniqueId(), round2(amount));
-        return true;
-    }
+    // ------------------------------------------------
+    // AMOUNT
+    // ------------------------------------------------
 
     private Double parseAmount(String input) {
-        String s = input.trim().toLowerCase(Locale.ROOT).replace(',', '.');
-        double mul = 1;
-        if (s.endsWith("k")) {
-            mul = 1_000;
-            s = s.substring(0, s.length() - 1);
-        } else if (s.endsWith("m")) {
-            mul = 1_000_000;
-            s = s.substring(0, s.length() - 1);
-        }
         try {
-            double v = Double.parseDouble(s) * mul;
-            if (Double.isNaN(v) || Double.isInfinite(v) || v <= 0) {
+            String value = input.toLowerCase(Locale.ROOT)
+                    .replace(",", ".")
+                    .trim();
+
+            double multiplier = 1;
+
+            if (value.endsWith("k")) {
+                multiplier = 1_000;
+                value = value.substring(0, value.length() - 1);
+            } else if (value.endsWith("m")) {
+                multiplier = 1_000_000;
+                value = value.substring(0, value.length() - 1);
+            } else if (value.endsWith("b")) {
+                multiplier = 1_000_000_000;
+                value = value.substring(0, value.length() - 1);
+            }
+
+            double result = Double.parseDouble(value) * multiplier;
+
+            if (!Double.isFinite(result) || result <= 0) {
                 return null;
             }
-            return v;
-        } catch (NumberFormatException ex) {
+
+            return Math.round(result * 100.0) / 100.0;
+        } catch (Exception exception) {
             return null;
         }
     }
 
-    // ------------------------------------------------------------------ menu
+    private double currentAmount(Player player) {
+        return selectedAmounts.getOrDefault(player.getUniqueId(), getDefaultAmount());
+    }
+
+    private double getDefaultAmount() {
+        List<Double> presets = getPresets();
+        return presets.isEmpty() ? 1.0 : presets.get(0);
+    }
+
+    private List<Double> getPresets() {
+        List<Double> result = new ArrayList<>();
+
+        for (Object object : getConfig().getList("game.presets", new ArrayList<>())) {
+            if (object instanceof Number number) {
+                double amount = number.doubleValue();
+
+                if (Double.isFinite(amount) && amount > 0 && result.size() < 7) {
+                    result.add(amount);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // ------------------------------------------------
+    // ITEM
+    // ------------------------------------------------
 
     private ItemStack item(Material material, String name, List<String> lore) {
-        ItemStack it = new ItemStack(material);
-        ItemMeta meta = it.getItemMeta();
-        meta.displayName(comp(name));
+        ItemStack stack = new ItemStack(material);
+        ItemMeta meta = stack.getItemMeta();
+
+        meta.displayName(component(name));
+
         if (!lore.isEmpty()) {
-            List<Component> l = new ArrayList<>();
+            List<Component> components = new ArrayList<>();
+
             for (String line : lore) {
-                l.add(comp(line));
+                components.add(component(line));
             }
-            meta.lore(l);
+
+            meta.lore(components);
         }
-        it.setItemMeta(meta);
-        return it;
+
+        stack.setItemMeta(meta);
+        return stack;
     }
 
-    private List<String> lines(String s) {
-        return s.isEmpty() ? new ArrayList<>() : Arrays.asList(s.split("\n"));
-    }
-
-    private int presetStart() {
-        return PRESET_CENTER - presets.size() / 2;
-    }
-
-    private void openMenu(Player p) {
-        MenuHolder holder = new MenuHolder();
-        Inventory inv = Bukkit.createInventory(holder, MENU_SIZE, comp(msg("menu.title")));
-        holder.inventory = inv;
-
-        ItemStack pane = item(Material.GRAY_STAINED_GLASS_PANE, " ", new ArrayList<>());
-        for (int i = 0; i < MENU_SIZE; i++) {
-            inv.setItem(i, pane);
+    private List<String> lore(String text) {
+        if (text == null || text.isEmpty()) {
+            return new ArrayList<>();
         }
-        render(inv, p);
-        p.openInventory(inv);
+
+        return Arrays.asList(text.split("\n"));
     }
 
-    private void render(Inventory inv, Player p) {
-        UUID id = p.getUniqueId();
-        double bet = currentBet(p);
-        double payout = payoutFor(bet);
-        String[] kv = {
-                "bet", money(bet),
-                "payout", money(payout),
-                "profit", money(payout - bet),
-                "multiplier", num(multiplier),
-                "chance", num(winChance),
-                "remaining", String.valueOf(remaining(id)),
-                "limit", String.valueOf(dailyLimit),
-                "min", money(minBet),
-                "max", money(maxBet)
-        };
+    private ItemStack pane() {
+        return item(Material.GRAY_STAINED_GLASS_PANE, " ", new ArrayList<>());
+    }
 
-        inv.setItem(SLOT_INFO, item(Material.BOOK,
-                fill(msg("menu.info-name"), kv), lines(fill(msg("menu.info-lore"), kv))));
-        inv.setItem(SLOT_YAZI, item(Material.GOLD_INGOT,
-                fill(msg("menu.yazi-name"), kv), lines(fill(msg("menu.yazi-lore"), kv))));
-        inv.setItem(SLOT_TURA, item(Material.IRON_INGOT,
-                fill(msg("menu.tura-name"), kv), lines(fill(msg("menu.tura-lore"), kv))));
+    // ------------------------------------------------
+    // MAIN MENU
+    // ------------------------------------------------
 
-        int start = presetStart();
+    private void openList(Player player) {
+        int size = getConfig().getInt("menu.main.size", 54);
+
+        if (size != 27 && size != 36 && size != 45 && size != 54) {
+            size = 54;
+        }
+
+        MenuHolder holder = new MenuHolder(MenuType.LIST);
+
+        Inventory inventory = Bukkit.createInventory(
+                holder,
+                size,
+                component(getConfig().getString(
+                        "menu.main.title",
+                        "&#A970FF&lᴀᴜʀᴇʟɪᴀ ʙᴀʜɪꜱ"
+                ))
+        );
+
+        holder.inventory = inventory;
+
+        for (int i = 0; i < size; i++) {
+            inventory.setItem(i, pane());
+        }
+
+        List<Bet> bets = new ArrayList<>(openBets.values());
+
+        int slot = 0;
+
+        for (Bet bet : bets) {
+            if (slot >= 45) {
+                break;
+            }
+
+            String display = msg("menu.player-name")
+                    .replace("%player%", bet.ownerName);
+
+            String description = msg("menu.player-lore")
+                    .replace("%player%", bet.ownerName)
+                    .replace("%choice%", choiceName(bet.choice))
+                    .replace("%bet%", money(bet.amount));
+
+            Material material = choiceMaterial(bet.choice);
+
+            inventory.setItem(slot, item(
+                    material,
+                    display,
+                    lore(description)
+            ));
+
+            holder.betSlots.put(slot, bet.id);
+            slot++;
+        }
+
+        inventory.setItem(49, item(
+                Material.EMERALD,
+                msg("menu.create-name"),
+                lore(msg("menu.create-lore"))
+        ));
+
+        inventory.setItem(53, item(
+                Material.SUNFLOWER,
+                msg("menu.refresh-name"),
+                new ArrayList<>()
+        ));
+
+        player.openInventory(inventory);
+    }
+
+    // ------------------------------------------------
+    // CREATE MENU
+    // ------------------------------------------------
+
+    private void openCreate(Player player) {
+        MenuHolder holder = new MenuHolder(MenuType.CREATE);
+
+        Inventory inventory = Bukkit.createInventory(
+                holder,
+                27,
+                component(getConfig().getString(
+                        "menu.create.title",
+                        "&#A970FF&lʙᴀʜɪꜱ ᴏʟᴜꜱᴛᴜʀ"
+                ))
+        );
+
+        holder.inventory = inventory;
+
+        for (int i = 0; i < 27; i++) {
+            inventory.setItem(i, pane());
+        }
+
+        String[] choices = {"yazi", "tura", "dunya", "ay"};
+        int[] choiceSlots = {10, 12, 14, 16};
+
+        for (int i = 0; i < choices.length; i++) {
+            String choice = choices[i];
+
+            String name = msg("menu." + choice + "-name");
+            String description = msg("menu." + choice + "-lore");
+
+            inventory.setItem(
+                    choiceSlots[i],
+                    item(choiceMaterial(choice), name, lore(description))
+            );
+        }
+
+        List<Double> presets = getPresets();
+        int[] presetSlots = {19, 20, 21, 22, 23, 24, 25};
+
         for (int i = 0; i < presets.size(); i++) {
             double amount = presets.get(i);
-            boolean selected = Math.abs(amount - bet) < 0.0001;
-            String lore = selected ? msg("menu.bet-selected-lore") : msg("menu.bet-lore");
-            inv.setItem(start + i, item(selected ? Material.EMERALD : Material.GOLD_NUGGET,
-                    fill(msg("menu.bet-name"), "amount", money(amount)), lines(lore)));
+
+            inventory.setItem(
+                    presetSlots[i],
+                    item(
+                            Material.GOLD_NUGGET,
+                            msg("menu.bet-name").replace("%bet%", money(amount)),
+                            lore(msg("menu.bet-lore"))
+                    )
+            );
         }
+
+        player.openInventory(inventory);
     }
 
-    // ------------------------------------------------------------------ oyun
+    // ------------------------------------------------
+    // CREATE BET
+    // ------------------------------------------------
 
-    private String label(boolean yazi) {
-        return msg(yazi ? "labels.yazi" : "labels.tura");
-    }
+    private void createBet(Player player, String choice) {
+        Economy eco = economy();
 
-    private void sound(Player p, Sound s) {
-        if (sounds) {
-            p.playSound(p.getLocation(), s, 1f, 1f);
-        }
-    }
-
-    private void play(Player p, boolean choseYazi) {
-        UUID id = p.getUniqueId();
-        if (!busy.add(id)) {
+        if (eco == null) {
+            send(player, "no-economy");
             return;
         }
-        try {
-            Economy eco = economy();
-            if (eco == null) {
-                p.closeInventory();
-                send(p, "no-economy");
-                return;
-            }
-            if (remaining(id) <= 0) {
-                p.closeInventory();
-                sound(p, Sound.ENTITY_VILLAGER_NO);
-                send(p, "daily-limit", "limit", String.valueOf(dailyLimit));
+
+        if (!CHOICES.contains(choice)) {
+            return;
+        }
+
+        double amount = currentAmount(player);
+
+        if (!Double.isFinite(amount) || amount <= 0 || !eco.has(player, amount)) {
+            send(player, "no-money", "bet", money(amount));
+            return;
+        }
+
+        synchronized (saveLock) {
+            EconomyResponse response = eco.withdrawPlayer(player, amount);
+
+            if (!response.transactionSuccess()) {
+                send(player, "withdraw-failed");
                 return;
             }
 
-            double bet = currentBet(p);
-            if (!eco.has(p, bet)) {
-                p.closeInventory();
-                sound(p, Sound.ENTITY_VILLAGER_NO);
-                send(p, "no-money", "bet", money(bet));
+            Bet bet = new Bet(
+                    UUID.randomUUID(),
+                    player.getUniqueId(),
+                    player.getName(),
+                    choice,
+                    amount
+            );
+
+            openBets.put(bet.id, bet);
+
+            if (!saveBets()) {
+                openBets.remove(bet.id);
+                eco.depositPlayer(player, amount);
+                send(player, "withdraw-failed");
                 return;
             }
-            EconomyResponse withdraw = eco.withdrawPlayer(p, bet);
+
+            player.closeInventory();
+            send(player, "bet-created", "bet", money(amount));
+            sound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP);
+        }
+
+        openList(player);
+    }
+
+    // ------------------------------------------------
+    // JOIN BET
+    // ------------------------------------------------
+
+    private void joinBet(Player player, UUID betId) {
+        Economy eco = economy();
+
+        if (eco == null) {
+            send(player, "no-economy");
+            return;
+        }
+
+        synchronized (saveLock) {
+            Bet bet = openBets.get(betId);
+
+            if (bet == null) {
+                send(player, "bet-not-found");
+                openList(player);
+                return;
+            }
+
+            if (bet.owner.equals(player.getUniqueId())) {
+                send(player, "own-bet");
+                return;
+            }
+
+            String requiredChoice = OPPONENTS.get(bet.choice);
+
+            if (requiredChoice == null || !requiredChoice.equals(requiredChoiceFromConfig(bet.choice))) {
+                // Config eşleşme kontrolü aşağıdaki fonksiyonda yapılır.
+            }
+
+            if (!requiredChoice.equals(getOpponent(bet.choice))) {
+                send(player, "wrong-choice");
+                return;
+            }
+
+            if (!eco.has(player, bet.amount)) {
+                send(player, "insufficient-money", "bet", money(bet.amount));
+                return;
+            }
+
+            EconomyResponse withdraw = eco.withdrawPlayer(player, bet.amount);
+
             if (!withdraw.transactionSuccess()) {
-                p.closeInventory();
-                send(p, "withdraw-failed");
+                send(player, "withdraw-failed");
                 return;
             }
 
-            usePlay(id);
+            openBets.remove(bet.id);
 
-            boolean win = ThreadLocalRandom.current().nextDouble() * 100.0 < winChance;
-            boolean resultYazi = win ? choseYazi : !choseYazi;
+            if (!saveBets()) {
+                openBets.put(bet.id, bet);
+                eco.depositPlayer(player, bet.amount);
+                send(player, "withdraw-failed");
+                return;
+            }
 
-            p.closeInventory();
-            send(p, "selected", "choice", label(choseYazi));
-            send(p, "result", "result", label(resultYazi));
+            player.closeInventory();
 
-            if (win) {
-                double payout = payoutFor(bet);
-                EconomyResponse deposit = eco.depositPlayer(p, payout);
-                if (!deposit.transactionSuccess()) {
-                    getLogger().severe("Odeme yapilamadi! Oyuncu: " + p.getName() + ", tutar: " + payout);
+            boolean challengerWins = new Random().nextBoolean();
+
+            UUID winnerId = challengerWins ? player.getUniqueId() : bet.owner;
+            String winnerName = challengerWins ? player.getName() : bet.ownerName;
+
+            double prize = bet.amount * 2.0;
+
+            EconomyResponse payout = eco.depositPlayer(
+                    Bukkit.getOfflinePlayer(winnerId),
+                    prize
+            );
+
+            if (!payout.transactionSuccess()) {
+                eco.depositPlayer(player, bet.amount);
+                eco.depositPlayer(Bukkit.getOfflinePlayer(bet.owner), bet.amount);
+                send(player, "deposit-failed");
+                return;
+            }
+
+            send(player, "bet-joined", "player", bet.ownerName);
+            send(player, "match-start");
+
+            Player ownerOnline = Bukkit.getPlayer(bet.owner);
+
+            if (ownerOnline != null) {
+                ownerOnline.getScheduler().run(
+                        this,
+                        task -> {
+                            send(ownerOnline, "match-start");
+                            sound(ownerOnline, Sound.BLOCK_NOTE_BLOCK_PLING);
+                        },
+                        null
+                );
+            }
+
+            animateWheel(player, bet, winnerId, winnerName, prize);
+        }
+    }
+
+    private String requiredChoiceFromConfig(String choice) {
+        return getConfig().getString(
+                "game.choices." + choice + ".opponent",
+                OPPONENTS.get(choice)
+        );
+    }
+
+    private String getOpponent(String choice) {
+        return requiredChoiceFromConfig(choice);
+    }
+
+    // ------------------------------------------------
+    // WHEEL
+    // ------------------------------------------------
+
+    private void animateWheel(
+            Player player,
+            Bet bet,
+            UUID winnerId,
+            String winnerName,
+            double prize
+    ) {
+        MenuHolder holder = new MenuHolder(MenuType.WHEEL);
+
+        Inventory inventory = Bukkit.createInventory(
+                holder,
+                27,
+                component("&#A970FF&lᴀᴜʀᴇʟɪᴀ ᴄʜᴀʀᴋ")
+        );
+
+        holder.inventory = inventory;
+
+        for (int i = 0; i < 27; i++) {
+            inventory.setItem(i, pane());
+        }
+
+        inventory.setItem(13, item(
+                Material.GOLD_BLOCK,
+                "&#A970FF&lᴄᴀʀᴋ ᴅᴏɴᴜʏᴏʀ...",
+                new ArrayList<>()
+        ));
+
+        player.openInventory(inventory);
+
+        int[] tick = {0};
+
+        player.getScheduler().runAtFixedRate(
+                this,
+                task -> {
+                    tick[0]++;
+
+                    if (!player.isOnline()) {
+                        task.cancel();
+                        return;
+                    }
+
+                    if (tick[0] >= 20) {
+                        task.cancel();
+
+                        inventory.setItem(13, item(
+                                Material.EMERALD_BLOCK,
+                                "&#55FF55&l" + winnerName + " ᴋᴀᴢᴀɴᴅɪ!",
+                                List.of("&#FFFFFF" + money(prize))
+                        ));
+
+                        send(player, "winner", "player", winnerName);
+
+                        if (player.getUniqueId().equals(winnerId)) {
+                            send(player, "prize", "amount", money(prize));
+                            sound(player, Sound.ENTITY_PLAYER_LEVELUP);
+                        } else {
+                            send(player, "loser");
+                            sound(player, Sound.ENTITY_VILLAGER_NO);
+                        }
+
+                        Player owner = Bukkit.getPlayer(bet.owner);
+
+                        if (owner != null && !owner.getUniqueId().equals(player.getUniqueId())) {
+                            owner.getScheduler().run(
+                                    this,
+                                    scheduledTask -> {
+                                        send(owner, "winner", "player", winnerName);
+
+                                        if (owner.getUniqueId().equals(winnerId)) {
+                                            send(owner, "prize", "amount", money(prize));
+                                            sound(owner, Sound.ENTITY_PLAYER_LEVELUP);
+                                        } else {
+                                            send(owner, "loser");
+                                            sound(owner, Sound.ENTITY_VILLAGER_NO);
+                                        }
+                                    },
+                                    null
+                            );
+                        }
+
+                        return;
+                    }
+
+                    Material material = tick[0] % 2 == 0
+                            ? Material.GOLD_BLOCK
+                            : Material.IRON_BLOCK;
+
+                    String name = tick[0] % 2 == 0
+                            ? "&#FFD700&l" + player.getName()
+                            : "&#C0C0C0&l" + bet.ownerName;
+
+                    inventory.setItem(13, item(material, name, new ArrayList<>()));
+
+                    sound(player, Sound.BLOCK_NOTE_BLOCK_PLING);
+                },
+                null,
+                1L,
+                2L
+        );
+    }
+
+    // ------------------------------------------------
+    // CANCEL BET
+    // ------------------------------------------------
+
+    private void cancelBet(Player player, UUID betId) {
+        Economy eco = economy();
+
+        if (eco == null) {
+            send(player, "no-economy");
+            return;
+        }
+
+        synchronized (saveLock) {
+            Bet bet = openBets.get(betId);
+
+            if (bet == null || !bet.owner.equals(player.getUniqueId())) {
+                send(player, "bet-not-found");
+                return;
+            }
+
+            openBets.remove(betId);
+
+            if (!saveBets()) {
+                openBets.put(betId, bet);
+                send(player, "deposit-failed");
+                return;
+            }
+
+            EconomyResponse refund = eco.depositPlayer(player, bet.amount);
+
+            if (!refund.transactionSuccess()) {
+                openBets.put(betId, bet);
+                saveBets();
+                send(player, "deposit-failed");
+                return;
+            }
+
+            send(player, "bet-cancelled");
+            sound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP);
+        }
+
+        openList(player);
+    }
+
+    // ------------------------------------------------
+    // SAVE / LOAD
+    // ------------------------------------------------
+
+    private void loadBets() {
+        if (!betsFile.exists()) {
+            return;
+        }
+
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(betsFile);
+        ConfigurationSection section = yaml.getConfigurationSection("bets");
+
+        if (section == null) {
+            return;
+        }
+
+        for (String key : section.getKeys(false)) {
+            try {
+                UUID id = UUID.fromString(key);
+                UUID owner = UUID.fromString(section.getString(key + ".owner"));
+
+                String name = section.getString(key + ".owner-name");
+                String choice = section.getString(key + ".choice");
+                double amount = section.getDouble(key + ".amount");
+
+                if (name == null || choice == null ||
+                        !CHOICES.contains(choice) ||
+                        !Double.isFinite(amount) || amount <= 0) {
+                    continue;
                 }
-                sound(p, Sound.ENTITY_PLAYER_LEVELUP);
-                send(p, "win", "multiplier", num(multiplier));
-                send(p, "won-amount", "profit", money(payout - bet), "payout", money(payout));
-            } else {
-                sound(p, Sound.ENTITY_VILLAGER_NO);
-                send(p, "lose");
-                send(p, "lost-amount", "bet", money(bet));
+
+                openBets.put(id, new Bet(id, owner, name, choice, amount));
+
+            } catch (Exception exception) {
+                getLogger().warning("Geçersiz bahis kaydı: " + key);
             }
-            send(p, "remaining", "remaining", String.valueOf(remaining(id)), "limit", String.valueOf(dailyLimit));
-        } finally {
-            busy.remove(id);
         }
+
+        getLogger().info(openBets.size() + " açık bahis yüklendi.");
     }
 
-    // ------------------------------------------------------------------ olaylar
+    private boolean saveBets() {
+        synchronized (saveLock) {
+            YamlConfiguration yaml = new YamlConfiguration();
 
-    @EventHandler
-    public void onMenuClick(InventoryClickEvent e) {
-        if (!(e.getInventory().getHolder() instanceof MenuHolder holder)) {
-            return;
-        }
-        e.setCancelled(true);
-        if (!(e.getWhoClicked() instanceof Player p)) {
-            return;
-        }
-        Inventory clicked = e.getClickedInventory();
-        if (clicked == null || !(clicked.getHolder() instanceof MenuHolder)) {
-            return;
-        }
+            for (Bet bet : openBets.values()) {
+                String path = "bets." + bet.id;
 
-        int slot = e.getRawSlot();
-        if (slot == SLOT_YAZI) {
-            play(p, true);
-        } else if (slot == SLOT_TURA) {
-            play(p, false);
-        } else {
-            int idx = slot - presetStart();
-            if (idx >= 0 && idx < presets.size()) {
-                bets.put(p.getUniqueId(), presets.get(idx));
-                sound(p, Sound.UI_BUTTON_CLICK);
-                render(holder.inventory, p);
+                yaml.set(path + ".owner", bet.owner.toString());
+                yaml.set(path + ".owner-name", bet.ownerName);
+                yaml.set(path + ".choice", bet.choice);
+                yaml.set(path + ".amount", bet.amount);
+            }
+
+            try {
+                yaml.save(betsFile);
+                return true;
+            } catch (IOException exception) {
+                getLogger().severe("bets.yml kaydedilemedi: " + exception.getMessage());
+                return false;
             }
         }
     }
 
+    // ------------------------------------------------
+    // SOUND
+    // ------------------------------------------------
+
+    private void sound(Player player, Sound sound) {
+        if (sounds && player.isOnline()) {
+            player.playSound(player.getLocation(), sound, 1f, 1f);
+        }
+    }
+
+    // ------------------------------------------------
+    // INVENTORY EVENTS
+    // ------------------------------------------------
+
     @EventHandler
-    public void onMenuDrag(InventoryDragEvent e) {
-        if (e.getInventory().getHolder() instanceof MenuHolder) {
-            e.setCancelled(true);
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof MenuHolder holder)) {
+            return;
+        }
+
+        event.setCancelled(true);
+
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+
+        if (event.getClickedInventory() == null ||
+                event.getClickedInventory() != event.getView().getTopInventory()) {
+            return;
+        }
+
+        int slot = event.getRawSlot();
+
+        if (holder.type == MenuType.LIST) {
+            if (slot == 49) {
+                openCreate(player);
+                return;
+            }
+
+            if (slot == 53) {
+                openList(player);
+                sound(player, Sound.UI_BUTTON_CLICK);
+                return;
+            }
+
+            UUID betId = holder.betSlots.get(slot);
+
+            if (betId != null) {
+                Bet bet = openBets.get(betId);
+
+                if (bet == null) {
+                    send(player, "bet-not-found");
+                    openList(player);
+                    return;
+                }
+
+                if (bet.owner.equals(player.getUniqueId())) {
+                    cancelBet(player, betId);
+                } else {
+                    joinBet(player, betId);
+                }
+            }
+
+            return;
+        }
+
+        if (holder.type == MenuType.CREATE) {
+            String[] choices = {"yazi", "tura", "dunya", "ay"};
+            int[] choiceSlots = {10, 12, 14, 16};
+
+            for (int i = 0; i < choiceSlots.length; i++) {
+                if (slot == choiceSlots[i]) {
+                    createBet(player, choices[i]);
+                    return;
+                }
+            }
+
+            int[] presetSlots = {19, 20, 21, 22, 23, 24, 25};
+            List<Double> presets = getPresets();
+
+            for (int i = 0; i < presetSlots.length && i < presets.size(); i++) {
+                if (slot == presetSlots[i]) {
+                    double amount = presets.get(i);
+
+                    selectedAmounts.put(player.getUniqueId(), amount);
+
+                    send(player, "bet-amount-set", "bet", money(amount));
+                    openCreate(player);
+                    sound(player, Sound.UI_BUTTON_CLICK);
+                    return;
+                }
+            }
         }
     }
 
     @EventHandler
-    public void onQuit(PlayerQuitEvent e) {
-        bets.remove(e.getPlayer().getUniqueId());
-        busy.remove(e.getPlayer().getUniqueId());
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof MenuHolder) {
+            event.setCancelled(true);
+        }
     }
 
-    // ------------------------------------------------------------------ komutlar
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        selectedAmounts.remove(event.getPlayer().getUniqueId());
+    }
+
+    // ------------------------------------------------
+    // COMMANDS
+    // ------------------------------------------------
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!(sender instanceof Player p)) {
-            sender.sendMessage(comp(msg("messages.player-only")));
+    public boolean onCommand(
+            CommandSender sender,
+            Command command,
+            String label,
+            String[] args
+    ) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(component(msg("messages.player-only")));
             return true;
         }
+
         if (args.length == 0) {
-            openMenu(p);
+            openList(player);
             return true;
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
-        switch (sub) {
-            case "oyna": {
-                openMenu(p);
-                break;
+
+        if (sub.equals("reload")) {
+            if (!player.hasPermission("aureliacoinflip.admin")) {
+                send(player, "no-permission");
+                return true;
             }
-            case "hak": {
-                send(p, "remaining", "remaining", String.valueOf(remaining(p.getUniqueId())),
-                        "limit", String.valueOf(dailyLimit));
-                break;
-            }
-            case "yardim":
-            case "yardım": {
-                sendLines(p, "help");
-                break;
-            }
-            case "reload": {
-                if (!p.hasPermission("aureliacoinflip.admin")) {
-                    send(p, "no-permission");
-                } else {
-                    loadSettings();
-                    send(p, "reloaded");
-                }
-                break;
-            }
-            case "sifirla": {
-                if (!p.hasPermission("aureliacoinflip.admin")) {
-                    send(p, "no-permission");
-                    break;
-                }
-                if (args.length < 2) {
-                    send(p, "reset-usage");
-                    break;
-                }
-                OfflinePlayer target = Bukkit.getPlayerExact(args[1]);
-                if (target == null) {
-                    target = Bukkit.getOfflinePlayerIfCached(args[1]);
-                }
-                if (target == null) {
-                    send(p, "player-not-found", "player", args[1]);
-                    break;
-                }
-                resetPlays(target.getUniqueId());
-                send(p, "reset-done", "player", args[1]);
-                break;
-            }
-            default: {
-                Double amount = parseAmount(args[0]);
-                if (amount == null) {
-                    send(p, "bet-invalid");
-                } else if (setBet(p, amount)) {
-                    send(p, "bet-set", "bet", money(round2(amount)));
-                    openMenu(p);
-                }
-                break;
-            }
+
+            reloadConfig();
+            loadMessages();
+            sounds = getConfig().getBoolean("settings.sounds", true);
+
+            send(player, "reloaded");
+            return true;
         }
+
+        if (sub.equals("olustur") || sub.equals("oluştur")) {
+            openCreate(player);
+            return true;
+        }
+
+        if (sub.equals("iptal")) {
+            for (Bet bet : new ArrayList<>(openBets.values())) {
+                if (bet.owner.equals(player.getUniqueId())) {
+                    cancelBet(player, bet.id);
+                    return true;
+                }
+            }
+
+            send(player, "bet-not-found");
+            return true;
+        }
+
+        Double amount = parseAmount(args[0]);
+
+        if (amount == null) {
+            send(player, "invalid-amount");
+            return true;
+        }
+
+        Economy eco = economy();
+
+        if (eco == null) {
+            send(player, "no-economy");
+            return true;
+        }
+
+        if (!eco.has(player, amount)) {
+            send(player, "no-money", "bet", money(amount));
+            return true;
+        }
+
+        selectedAmounts.put(player.getUniqueId(), amount);
+
+        send(player, "bet-amount-set", "bet", money(amount));
+        openCreate(player);
+
         return true;
     }
 
     @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> out = new ArrayList<>();
-        boolean admin = sender.hasPermission("aureliacoinflip.admin");
+    public List<String> onTabComplete(
+            CommandSender sender,
+            Command command,
+            String alias,
+            String[] args
+    ) {
         if (args.length == 1) {
-            String typed = args[0].toLowerCase(Locale.ROOT);
-            List<String> options = new ArrayList<>(List.of("oyna", "hak", "yardim"));
-            for (double v : presets) {
-                options.add(v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v));
-            }
-            if (admin) {
-                options.add("reload");
-                options.add("sifirla");
-            }
-            for (String o : options) {
-                if (o.startsWith(typed)) {
-                    out.add(o);
-                }
-            }
-        } else if (args.length == 2 && admin && args[0].equalsIgnoreCase("sifirla")) {
-            String typed = args[1].toLowerCase(Locale.ROOT);
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                if (online.getName().toLowerCase(Locale.ROOT).startsWith(typed)) {
-                    out.add(online.getName());
-                }
-            }
+            return List.of("olustur", "iptal", "reload");
         }
-        return out;
+
+        return Collections.emptyList();
     }
 }
