@@ -1,44 +1,94 @@
-# AureliaCoinflip mesajları ve menü yazıları
-# Renkler: &#RRGGBB (hex) ve &7 gibi klasik kodlar. Menü satırlarını \n ile bölebilirsiniz.
-# %yer% şeklindeki kısımları eklenti doldurur. Değişiklikten sonra /cf reload çalıştırın.
+# =========================================
+#          ᴀᴜʀᴇʟɪᴀ ᴄᴏɪɴꜰʟɪᴘ
+# =========================================
 
-prefix: "&#A970FFᴀᴜʀᴇʟɪᴀ &7»"
+prefix: "&#A970FF&lᴀᴜʀᴇʟɪᴀ &7»"
 
 menu:
-  title: "&#A970FFᴀᴜʀᴇʟɪᴀ &#FFFFFFᴄᴏɪɴꜰʟɪᴘ"
-  info-name: "&#A970FF&lᴀᴜʀᴇʟɪᴀ ᴄᴏɪɴꜰʟɪᴘ"
-  info-lore: "&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%\n&#FFFFFFᴅᴏɢʀᴜ ʙɪʟɪʀꜱᴇɴ: &#55FF55%payout% &7(x%multiplier%)\n&#FFFFFFʙɪʟᴇᴍᴇᴢꜱᴇɴ: &#FF5555ʙᴀʜɪꜱ ᴛᴀᴍᴀᴍᴇɴ ɢɪᴅᴇʀ\n&7ʙᴀʜɪꜱ ᴀʀᴀʟɪɢɪ: %min% - %max%\n&#FFFFFFɢᴜɴʟᴜᴋ ʜᴀᴋᴋɪɴ: &#A970FF%remaining%&7/%limit%\n&7ʙᴀꜱᴋᴀ ᴍɪᴋᴛᴀʀ ɪᴄɪɴ: /cf <miktar>"
+  title: "&#A970FF&lᴀᴜʀᴇʟɪᴀ ʙᴀʜɪꜱ"
+  create-title: "&#A970FF&lʙᴀʜɪꜱ ᴏʟᴜꜱᴛᴜʀ"
+  list-title: "&#A970FF&lᴀᴄɪᴋ ʙᴀʜɪꜱʟᴀʀ"
+
+  info-name: "&#A970FF&lʙᴀʜɪꜱ ꜱɪꜱᴛᴇᴍɪ"
+  info-lore: |
+    &7Oyuncularla karşılıklı bahis yap.
+    &7İstediğin miktarda bahis oluştur.
+    &7Kazanan toplam bahsi alır.
+
+  create-name: "&#55FF55&lʙᴀʜɪꜱ ᴏʟᴜꜱᴛᴜʀ"
+  create-lore: "&7Yeni bahis ilanı oluşturmak için tıkla."
+
+  active-name: "&#A970FF&lᴀᴄɪᴋ ʙᴀʜɪꜱʟᴀʀ"
+  active-lore: "&7Oyuncuların bahislerini görüntüle."
+
   yazi-name: "&#FFD700&lʏᴀᴢɪ"
-  yazi-lore: "&7ʏᴀᴢɪ ꜱᴇᴄ ᴠᴇ ꜱᴀɴꜱɪɴɪ ᴅᴇɴᴇ.\n&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%"
+  yazi-lore: "&7Tura seçen oyuncularla eşleşirsin."
+
   tura-name: "&#C0C0C0&lᴛᴜʀᴀ"
-  tura-lore: "&7ᴛᴜʀᴀ ꜱᴇᴄ ᴠᴇ ꜱᴀɴꜱɪɴɪ ᴅᴇɴᴇ.\n&#FFFFFFʙᴀʜɪꜱ: &#A970FF%bet%"
-  bet-name: "&#A970FFʙᴀʜɪꜱ: &#FFFFFF%amount%"
-  bet-lore: "&7ʙᴀʜꜱɪ ʙᴜ ᴍɪᴋᴛᴀʀᴀ ᴀʏᴀʀʟᴀʀ."
-  bet-selected-lore: "&#55FF55ꜱᴇᴄɪʟɪ ʙᴀʜɪꜱ"
+  tura-lore: "&7Yazı seçen oyuncularla eşleşirsin."
+
+  dunya-name: "&#55FF55&lᴅᴜɴʏᴀ"
+  dunya-lore: "&7Ay seçen oyuncularla eşleşirsin."
+
+  ay-name: "&#A970FF&lᴀʏ"
+  ay-lore: "&7Dünya seçen oyuncularla eşleşirsin."
+
+  bet-name: "&#A970FF&lʙᴀʜɪꜱ ᴍɪᴋᴛᴀʀɪ"
+  bet-lore: "&7Bahis miktarı: &f%bet%"
+
+  player-name: "&#FFFFFF&l%player%"
+  player-lore: |
+    &7Seçenek: %choice%
+    &7Bahis: &#A970FF%bet%
+    &eKatılmak için tıkla.
+
+  empty-name: "&#FF5555&lᴀᴄɪᴋ ʙᴀʜɪꜱ ʏᴏᴋ"
+  empty-lore: "&7Şu anda açık bahis bulunmuyor."
+
+  back-name: "&cGeri dön"
+  refresh-name: "&#55FF55&lʏᴇɴɪʟᴇ"
 
 labels:
   yazi: "ʏᴀᴢɪ"
   tura: "ᴛᴜʀᴀ"
+  dunya: "ᴅᴜɴʏᴀ"
+  ay: "ᴀʏ"
 
 messages:
-  selected: "&#FFFFFFꜱᴇᴄɪᴍɪɴ: &#A970FF%choice%"
-  result: "&#FFFFFFꜱᴏɴᴜᴄ: &#A970FF%result%"
-  win: "&#55FF55ᴛᴇʙʀɪᴋʟᴇʀ! ᴅᴏɢʀᴜ ʙɪʟᴅɪɴ, ʙᴀʜꜱɪɴ x%multiplier% ᴏʟᴅᴜ."
-  lose: "&#FF5555ʏᴀɴʟɪꜱ ʙɪʟᴅɪɴ, ʙᴀʜꜱɪɴ ɢɪᴛᴛɪ."
-  won-amount: "&#55FF55+%profit% ᴋᴀᴢᴀɴᴅɪɴ. &7(ᴛᴏᴘʟᴀᴍ ᴏᴅᴇᴍᴇ: %payout%)"
-  lost-amount: "&#FF5555-%bet% ᴋᴀʏʙᴇᴛᴛɪɴ."
-  bet-set: "&#FFFFFFʙᴀʜꜱɪɴ: &#A970FF%bet%"
-  bet-limits: "&#FF5555ʙᴀʜɪꜱ %min% ɪʟᴇ %max% ᴀʀᴀꜱɪɴᴅᴀ ᴏʟᴍᴀʟɪ."
-  bet-invalid: "&#FF5555ɢᴇᴄᴇʀꜱɪᴢ ᴍɪᴋᴛᴀʀ. ᴋᴜʟʟᴀɴɪᴍ: /cf <miktar>"
-  no-money: "&#FF5555ʏᴇᴛᴇʀʟɪ ᴘᴀʀᴀɴ ʏᴏᴋ. ɢᴇʀᴇᴋᴇɴ: %bet%"
-  no-economy: "&#FF5555ᴇᴋᴏɴᴏᴍɪ ꜱɪꜱᴛᴇᴍɪ ʙᴜʟᴜɴᴀᴍᴀᴅɪ. ʏᴇᴛᴋɪʟɪʏᴇ ʜᴀʙᴇʀ ᴠᴇʀ."
-  withdraw-failed: "&#FF5555ᴘᴀʀᴀ ᴄᴇᴋɪʟᴇᴍᴇᴅɪ. ᴛᴇᴋʀᴀʀ ᴅᴇɴᴇ."
-  daily-limit: "&#FF5555ɢᴜɴʟᴜᴋ %limit% ᴏʏᴜɴ ʜᴀᴋᴋɪɴɪ ᴅᴏʟᴅᴜʀᴅᴜɴ. ʏᴀʀɪɴ ᴛᴇᴋʀᴀʀ ᴅᴇɴᴇʏᴇʙɪʟɪʀꜱɪɴ."
-  remaining: "&#FFFFFFᴋᴀʟᴀɴ ɢᴜɴʟᴜᴋ ᴏʏᴜɴ ʜᴀᴋᴋɪɴ: &#A970FF%remaining%&7/%limit%"
-  player-only: "&#FF5555ʙᴜ ᴋᴏᴍᴜᴛ ᴏʏᴜɴᴄᴜʟᴀʀ ᴛᴀʀᴀꜰɪɴᴅᴀɴ ᴋᴜʟʟᴀɴɪʟᴀʙɪʟɪʀ."
-  no-permission: "&#FF5555ʙᴜ ᴋᴏᴍᴜᴛ ɪᴄɪɴ ʏᴇᴛᴋɪɴ ʏᴏᴋ."
-  reloaded: "&#55FF55ᴀʏᴀʀʟᴀʀ ᴠᴇ ᴍᴇꜱᴀᴊʟᴀʀ ʏᴇɴɪᴅᴇɴ ʏᴜᴋʟᴇɴᴅɪ."
-  reset-usage: "&#FF5555ᴋᴜʟʟᴀɴɪᴍ: /cf sifirla <oyuncu>"
-  reset-done: "&#55FF55%player% ᴏʏᴜɴᴄᴜꜱᴜɴᴜɴ ɢᴜɴʟᴜᴋ ᴏʏᴜɴ ʜᴀᴋᴋɪ ꜱɪꜰɪʀʟᴀɴᴅɪ."
-  player-not-found: "&#FF5555%player% ᴀᴅʟɪ ᴏʏᴜɴᴄᴜ ʙᴜʟᴜɴᴀᴍᴀᴅɪ."
-  help: "&#A970FF/cf &7- &#FFFFFFʏᴀᴢɪ-ᴛᴜʀᴀ ᴍᴇɴᴜꜱᴜɴᴜ ᴀᴄᴀʀ.\n&#A970FF/cf <miktar> &7- &#FFFFFFʙᴀʜꜱɪ ᴀʏᴀʀʟᴀʏɪᴘ ᴍᴇɴᴜʏᴜ ᴀᴄᴀʀ (ᴏʀɴᴇᴋ: /cf 750k, /cf 2m).\n&#A970FF/cf hak &7- &#FFFFFFᴋᴀʟᴀɴ ᴏʏᴜɴ ʜᴀᴋᴋɪɴɪ ɢᴏꜱᴛᴇʀɪʀ."
+  player-only: "&#FF5555Bu komutu sadece oyuncular kullanabilir."
+  no-permission: "&#FF5555Bu işlem için yetkin yok."
+
+  no-economy: "&#FF5555Ekonomi sistemi bulunamadı."
+  no-money: "&#FF5555Yeterli paran yok. Gerekli: &#A970FF%bet%"
+  invalid-amount: "&#FF5555Geçersiz bahis miktarı."
+  bet-limit: "&#FF5555Bakiyenden daha yüksek bahis açamazsın."
+
+  bet-created: "&#55FF55Bahsin oluşturuldu! Miktar: &#A970FF%bet%"
+  bet-joined: "&#55FF55Bahse katıldın! Rakip: &#A970FF%player%"
+  bet-cancelled: "&#55FF55Bahsin iptal edildi ve paran iade edildi."
+
+  bet-not-found: "&#FF5555Bu bahis artık mevcut değil."
+  own-bet: "&#FF5555Kendi bahsine katılamazsın."
+  wrong-choice: "&#FF5555Bu bahse karşı seçenekle katılabilirsin."
+  insufficient-money: "&#FF5555Bu bahse katılmak için yeterli paran yok. Gerekli: &#A970FF%bet%"
+  already-matched: "&#FF5555Bu bahis başka bir oyuncu tarafından alındı."
+  already-busy: "&#FF5555Zaten devam eden bir işlemin var."
+
+  withdraw-failed: "&#FF5555Para çekme işlemi başarısız oldu."
+  deposit-failed: "&#FF5555Ödeme sırasında hata oluştu. Yetkiliye haber ver."
+
+  match-start: "&#A970FFEşleşme başladı! Çark dönüyor..."
+  winner: "&#55FF55Kazanan: &#A970FF%player%"
+  prize: "&#55FF55Kazandığın toplam para: &#A970FF%amount%"
+  loser: "&#FF5555Bu eşleşmeyi kaybettin."
+
+  refund: "&#55FF55%amount% paran iade edildi."
+  reloaded: "&#55FF55AureliaCoinflip ayarları yenilendi."
+
+  enter-amount: "&#A970FFBahis miktarını sohbete yaz. İptal için 'iptal' yaz."
+  bet-amount-set: "&#55FF55Bahis miktarın: &#A970FF%bet%"
+
+  help: |
+    &#A970FF/cf &7- &fBahis menüsünü açar.
+    &#A970FF/cf <miktar> &7- &fBahis miktarını ayarlar.
+    &#A970FF/cf reload &7- &fAyarları yeniler.
