@@ -64,12 +64,29 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
     private Economy economy;
     private YamlConfiguration messages;
     private File betsFile;
+    private File winsFile;
+    private final Map<UUID, WinStat> winStats = new ConcurrentHashMap<>();
+    private final Object statsLock = new Object();
     private boolean sounds;
 
     private enum MenuType {
         LIST,
         CREATE,
-        WHEEL
+        WHEEL,
+        LEADERBOARD,
+        HELP
+    }
+
+    private static class WinStat {
+        String name;
+        double totalWon;
+        int wins;
+
+        WinStat(String name, double totalWon, int wins) {
+            this.name = name;
+            this.totalWon = totalWon;
+            this.wins = wins;
+        }
     }
 
     private static class Bet {
@@ -115,9 +132,11 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
         }
 
         betsFile = new File(getDataFolder(), "bets.yml");
+        winsFile = new File(getDataFolder(), "wins.yml");
 
         loadMessages();
         loadBets();
+        loadWins();
 
         sounds = getConfig().getBoolean("settings.sounds", true);
 
@@ -140,6 +159,7 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
     @Override
     public void onDisable() {
         saveBets();
+        saveWins();
     }
 
     // =========================================
@@ -427,11 +447,180 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
         );
 
         inventory.setItem(
+                48,
+                item(
+                        Material.GOLD_INGOT,
+                        "&#A970FF&l🏆 ᴄᴏɪɴꜰʟɪᴘ ᴇɴ Çᴏᴋ ᴋᴀᴢᴀɴᴀɴʟᴀʀ",
+                        List.of(
+                                "&7CoinFlip kazanç sıralamasını görüntüle.",
+                                "&#FF7AC6&lᴛɪᴋʟᴀ &8» &fİlk 10 oyuncu"
+                        )
+                )
+        );
+
+        inventory.setItem(
+                50,
+                item(
+                        Material.BOOK,
+                        "&#55D6FF&l📖 ɴᴀꜱɪʟ ᴏʏɴᴀɴɪʀ?",
+                        List.of(
+                                "&7CoinFlip kurallarını ve oynanışını öğren."
+                        )
+                )
+        );
+
+        inventory.setItem(
                 53,
                 item(
                         Material.SUNFLOWER,
                         msg("menu.refresh-name"),
                         new ArrayList<>()
+                )
+        );
+
+        player.openInventory(inventory);
+    }
+
+    // =========================================
+    // COINFLIP LEADERBOARD
+    // =========================================
+
+    private void openLeaderboard(Player player) {
+        MenuHolder holder = new MenuHolder(MenuType.LEADERBOARD);
+        Inventory inventory = Bukkit.createInventory(
+                holder,
+                54,
+                component("&#A970FF&l🏆 ᴄᴏɪɴꜰʟɪᴘ &#FF7AC6&lᴇɴ ᴄᴏᴋ ᴋᴀᴢᴀɴᴀɴʟᴀʀ")
+        );
+
+        holder.inventory = inventory;
+
+        for (int i = 0; i < 54; i++) {
+            inventory.setItem(i, pane());
+        }
+
+        List<Map.Entry<UUID, WinStat>> ranking =
+                new ArrayList<>(winStats.entrySet());
+
+        ranking.sort(
+                Comparator.comparingDouble(
+                        (Map.Entry<UUID, WinStat> entry) ->
+                                entry.getValue().totalWon
+                ).reversed()
+        );
+
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21};
+        String[] medals = {
+                "&#FFD700&l🥇 1.",
+                "&#C0C0C0&l🥈 2.",
+                "&#CD7F32&l🥉 3."
+        };
+
+        for (int i = 0; i < Math.min(10, ranking.size()); i++) {
+            Map.Entry<UUID, WinStat> entry = ranking.get(i);
+            UUID uuid = entry.getKey();
+            WinStat stat = entry.getValue();
+
+            String rank = i < 3
+                    ? medals[i]
+                    : "&#A970FF&l#" + (i + 1);
+
+            ItemStack head = playerHead(uuid);
+            ItemMeta meta = head.getItemMeta();
+
+            meta.displayName(component(
+                    rank + " &#FFFFFF&l" + stat.name
+            ));
+
+            meta.lore(List.of(
+                    component("&#55FF99&lᴛᴏᴘʟᴀᴍ ᴋᴀᴢᴀɴᴄ"),
+                    component("&f" + money(stat.totalWon)),
+                    component(""),
+                    component("&#FF7AC6&lᴋᴀᴢᴀɴɪʟᴀɴ ʙᴀʜɪꜱ"),
+                    component("&f" + stat.wins)
+            ));
+
+            head.setItemMeta(meta);
+            inventory.setItem(slots[i], head);
+        }
+
+        if (ranking.isEmpty()) {
+            inventory.setItem(
+                    13,
+                    item(
+                            Material.BARRIER,
+                            "&#FF5555&lʜᴇɴᴜᴢ ʟɪᴅᴇʀʟɪᴋ ᴠᴇʀɪꜱɪ ʏᴏᴋ",
+                            List.of("&7İlk kazanan sen olabilirsin!")
+                    )
+            );
+        }
+
+        inventory.setItem(
+                49,
+                item(
+                        Material.ARROW,
+                        "&#FF7AC6&l↩ ɢᴇʀɪ ᴅᴏ̈ɴ",
+                        List.of("&7Bahis menüsüne dön.")
+                )
+        );
+
+        inventory.setItem(
+                53,
+                item(
+                        Material.SUNFLOWER,
+                        "&#55FF55&l⟳ ʏᴇɴɪʟᴇ",
+                        List.of("&7Sıralamayı yenile.")
+                )
+        );
+
+        player.openInventory(inventory);
+    }
+
+    // =========================================
+    // HOW TO PLAY
+    // =========================================
+
+    private void openHowToPlay(Player player) {
+        MenuHolder holder = new MenuHolder(MenuType.HELP);
+        Inventory inventory = Bukkit.createInventory(
+                holder,
+                27,
+                component("&#A970FF&l📖 ɴᴀꜱɪʟ ᴏʏɴᴀɴɪʀ?")
+        );
+
+        holder.inventory = inventory;
+
+        for (int i = 0; i < 27; i++) {
+            inventory.setItem(i, pane());
+        }
+
+        inventory.setItem(
+                13,
+                item(
+                        Material.BOOK,
+                        "&#A970FF&lᴄᴏɪɴꜰʟɪᴘ ʀᴇʜʙᴇʀɪ",
+                        List.of(
+                                "&#A970FF&l➊ ᴍᴇɴᴜ &8» &7/cf komutuyla menüyü aç.",
+                                "&#FFD700&l➋ ꜱᴇᴄɪᴍ &8» &7Yazı, Tura, Dünya veya Ay seç.",
+                                "&#55D6FF&l➌ ʙᴀʜɪꜱ &8» &7Bahis miktarını sohbete yaz.",
+                                "&#55FF99&l➍ ᴋᴀᴛɪʟɪᴍ &8» &7Başka bir oyuncu bahsine katılsın.",
+                                "&#FF7AC6&l➎ ᴄᴀʀᴋ &8» &7Çarkın dönmesini bekle.",
+                                "&#A970FF&l➏ ᴋᴀᴢᴀɴᴄ &8» &7Kazanan toplam bahsi alır.",
+                                "",
+                                "&#FF5555&l✦ ʜɪʟᴇꜱɪᴢ ᴠᴇ ᴀᴅɪʟ",
+                                "&#FF5555&l• ᴋᴇɴᴅɪ ʙᴀʜꜱɪɴᴀ ᴋᴀᴛɪʟᴀᴍᴀᴢꜱɪɴ.",
+                                "&#FF5555&l• ꜱᴏɴᴜᴄ ʀᴀꜱᴛɢᴇʟᴇ ʙᴇʟɪʀʟᴇɴɪʀ.",
+                                "&#FF5555&l• ᴋᴀᴢᴀɴᴀɴ ᴛᴏᴘʟᴀᴍ ʙᴀʜꜱɪ ᴀʟɪʀ."
+                        )
+                )
+        );
+
+        inventory.setItem(
+                22,
+                item(
+                        Material.ARROW,
+                        "&#FF7AC6&l↩ ɢᴇʀɪ ᴅᴏ̈ɴ",
+                        List.of("&7Bahis menüsüne dön.")
                 )
         );
 
@@ -692,6 +881,8 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
             return;
         }
+
+        recordWin(winnerId, winnerName, prize);
 
         send(player, "bet-joined", "player", bet.ownerName);
         send(player, "match-start");
@@ -1060,6 +1251,97 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
     }
 
     // =========================================
+    // LEADERBOARD SAVE / LOAD
+    // =========================================
+
+    private void loadWins() {
+        if (winsFile == null || !winsFile.exists()) {
+            return;
+        }
+
+        YamlConfiguration yaml =
+                YamlConfiguration.loadConfiguration(winsFile);
+
+        ConfigurationSection section =
+                yaml.getConfigurationSection("players");
+
+        if (section == null) {
+            return;
+        }
+
+        for (String key : section.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(key);
+                String name = section.getString(key + ".name", "Unknown");
+                double totalWon = section.getDouble(key + ".total-won");
+                int wins = section.getInt(key + ".wins");
+
+                if (!Double.isFinite(totalWon) || totalWon < 0 || wins < 0) {
+                    continue;
+                }
+
+                winStats.put(uuid, new WinStat(name, totalWon, wins));
+            } catch (Exception exception) {
+                getLogger().warning("Geçersiz CoinFlip istatistik kaydı: " + key);
+            }
+        }
+
+        getLogger().info(winStats.size() + " CoinFlip oyuncu istatistiği yüklendi.");
+    }
+
+    private void recordWin(UUID uuid, String name, double amount) {
+        if (!Double.isFinite(amount) || amount <= 0) {
+            return;
+        }
+
+        synchronized (statsLock) {
+            WinStat stat = winStats.get(uuid);
+
+            if (stat == null) {
+                stat = new WinStat(name, 0.0, 0);
+                winStats.put(uuid, stat);
+            }
+
+            stat.name = name;
+            stat.totalWon += amount;
+            stat.wins++;
+
+            if (!saveWins()) {
+                getLogger().severe("CoinFlip kazanç istatistiği kaydedilemedi!");
+            }
+        }
+    }
+
+    private boolean saveWins() {
+        if (winsFile == null) {
+            return false;
+        }
+
+        synchronized (statsLock) {
+            YamlConfiguration yaml = new YamlConfiguration();
+
+            for (Map.Entry<UUID, WinStat> entry : winStats.entrySet()) {
+                String path = "players." + entry.getKey();
+                WinStat stat = entry.getValue();
+
+                yaml.set(path + ".name", stat.name);
+                yaml.set(path + ".total-won", stat.totalWon);
+                yaml.set(path + ".wins", stat.wins);
+            }
+
+            try {
+                yaml.save(winsFile);
+                return true;
+            } catch (IOException exception) {
+                getLogger().severe(
+                        "wins.yml kaydedilemedi: " + exception.getMessage()
+                );
+                return false;
+            }
+        }
+    }
+
+    // =========================================
     // SOUND
     // =========================================
 
@@ -1103,8 +1385,18 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
         if (holder.type == MenuType.LIST) {
 
+            if (slot == 48) {
+                openLeaderboard(player);
+                return;
+            }
+
             if (slot == 49) {
                 openCreate(player);
+                return;
+            }
+
+            if (slot == 50) {
+                openHowToPlay(player);
                 return;
             }
 
@@ -1133,6 +1425,22 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
                 }
             }
 
+            return;
+        }
+
+        if (holder.type == MenuType.LEADERBOARD) {
+            if (slot == 49) {
+                openList(player);
+            } else if (slot == 53) {
+                openLeaderboard(player);
+            }
+            return;
+        }
+
+        if (holder.type == MenuType.HELP) {
+            if (slot == 22) {
+                openList(player);
+            }
             return;
         }
 
