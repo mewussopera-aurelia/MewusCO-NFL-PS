@@ -1,9 +1,9 @@
-
 package net.aurelia.coinflip;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.Bukkit;
@@ -1206,8 +1206,8 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
         event.setCancelled(true);
 
-        String input = event.message().toString()
-                .replace("\"", "")
+        String input = PlainTextComponentSerializer.plainText()
+                .serialize(event.message())
                 .trim();
 
         player.getScheduler().run(
