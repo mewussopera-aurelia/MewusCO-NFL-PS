@@ -357,6 +357,20 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
         return head;
     }
 
+    /** Ismi gorunen oyuncu basi (cark ekraninda kimin kim oldugu belli olsun diye). */
+    private ItemStack namedHead(UUID uuid, String name) {
+
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        SkullMeta meta = (SkullMeta) head.getItemMeta();
+
+        meta.setOwningPlayer(Bukkit.getOfflinePlayer(uuid));
+        meta.displayName(component("&#FFFFFF&l" + name));
+
+        head.setItemMeta(meta);
+
+        return head;
+    }
+
     private List<String> lore(String text) {
 
         if (text == null || text.isEmpty()) {
@@ -869,12 +883,12 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
             send(player, "deposit-failed");
 
-            Player owner = Bukkit.getPlayer(bet.owner);
+            Player failedOwner = Bukkit.getPlayer(bet.owner);
 
-            if (owner != null) {
-                owner.getScheduler().run(
+            if (failedOwner != null) {
+                failedOwner.getScheduler().run(
                         this,
-                        task -> send(owner, "deposit-failed"),
+                        task -> send(failedOwner, "deposit-failed"),
                         null
                 );
             }
@@ -887,6 +901,10 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
         send(player, "bet-joined", "player", bet.ownerName);
         send(player, "match-start");
 
+        // Cark iki oyuncuya da AYNI kisilerle gosterilir: sol = bahsi acan, sag = katilan.
+        final UUID joinerId = player.getUniqueId();
+        final String joinerName = player.getName();
+
         Player owner = Bukkit.getPlayer(bet.owner);
 
         if (owner != null) {
@@ -896,13 +914,15 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
                     task -> {
                         send(owner, "match-start");
                         sound(owner, Sound.BLOCK_NOTE_BLOCK_PLING);
-                        startWheel(owner, bet, winnerId, winnerName, prize);
+                        startWheel(owner, bet, joinerId, joinerName,
+                                winnerId, winnerName, prize);
                     },
                     null
             );
         }
 
-        startWheel(player, bet, winnerId, winnerName, prize);
+        startWheel(player, bet, joinerId, joinerName,
+                winnerId, winnerName, prize);
     }
 
     // =========================================
@@ -912,10 +932,15 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
     private void startWheel(
             Player viewer,
             Bet bet,
+            UUID joinerId,
+            String joinerName,
             UUID winnerId,
             String winnerName,
             double prize
     ) {
+
+        final UUID creatorId = bet.owner;
+        final String creatorName = bet.ownerName;
 
         MenuHolder holder = new MenuHolder(MenuType.WHEEL);
 
@@ -933,7 +958,7 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
         inventory.setItem(
                 11,
-                playerHead(viewer.getUniqueId())
+                namedHead(creatorId, creatorName)
         );
 
         inventory.setItem(
@@ -947,7 +972,7 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
         inventory.setItem(
                 15,
-                playerHead(bet.owner)
+                namedHead(joinerId, joinerName)
         );
 
         viewer.openInventory(inventory);
@@ -1004,7 +1029,7 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
 
                         inventory.setItem(
                                 22,
-                                playerHead(winnerId)
+                                namedHead(winnerId, winnerName)
                         );
 
                         send(
@@ -1041,24 +1066,23 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
                         return;
                     }
 
+                    // Iki oyuncunun basi sirayla yer degistirir (her iki ekranda da ayni).
                     boolean switchHeads = frame[0] % 2 == 0;
 
-                    UUID leftId = switchHeads
-                            ? bet.owner
-                            : viewer.getUniqueId();
+                    UUID leftId = switchHeads ? creatorId : joinerId;
+                    String leftName = switchHeads ? creatorName : joinerName;
 
-                    UUID rightId = switchHeads
-                            ? viewer.getUniqueId()
-                            : bet.owner;
+                    UUID rightId = switchHeads ? joinerId : creatorId;
+                    String rightName = switchHeads ? joinerName : creatorName;
 
                     inventory.setItem(
                             11,
-                            playerHead(leftId)
+                            namedHead(leftId, leftName)
                     );
 
                     inventory.setItem(
                             15,
-                            playerHead(rightId)
+                            namedHead(rightId, rightName)
                     );
 
                     sound(
@@ -1738,6 +1762,6 @@ public class AureliaCoinflip extends JavaPlugin implements Listener, TabExecutor
             );
         }
 
-        return Collections.emptyList();
+        return List.of();
     }
 }
